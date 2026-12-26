@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prost Luki! 🍻</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2d1e14;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+#t{position:fixed;top:38%;width:100%;text-align:center;color:#fff;font-family:sans-serif;text-shadow:0 2px 8px #000;pointer-events:none}
+h1{font-size:13vw;margin:0}
+p{font-size:5vw}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="t"><h1>Prost Luki!</h1><p id="p">Tap to start 🍺</p></div>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const p = document.getElementById('p');
+const hint = 'Tip your phone or hold the screen to drink';
+let W, H, level = 1, gx = 0, gy = 9.8, a = 0;
+let started = false, hold = false, last = 0;
+const bubbles = Array.from({length: 40}, () => ({
+  x: Math.random() * 2 - 1, y: Math.random(),
+  r: 2 + Math.random() * 4, v: 0.1 + Math.random() * 0.25
+}));
+function size() { W = c.width = innerWidth; H = c.height = innerHeight; }
+addEventListener('resize', size);
+size();
+function prost() {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance('Prost Luki!');
+  u.lang = 'de-DE';
+  speechSynthesis.speak(u);
+}
+const M = window.DeviceMotionEvent;
+const ios = !!M && typeof M.requestPermission === 'function';
+function motion(e) {
+  const q = e.accelerationIncludingGravity;
+  if (!q || q.x === null) return;
+  const s = ios ? -1 : 1;
+  gx += (q.x * s - gx) * 0.12;
+  gy += (q.y * s - gy) * 0.12;
+  if (Math.hypot(gx, gy) > 3) a = Math.atan2(gx, gy);
+}
+addEventListener('click', async () => {
+  if (!started) {
+    started = true;
+    p.textContent = hint;
+    prost();
+    try {
+      if (!ios || await M.requestPermission() === 'granted')
+        addEventListener('devicemotion', motion);
+    } catch (e) {}
+  } else if (level === 0) {
+    level = 1;
+    p.textContent = hint;
+    prost();
+  }
+});
+addEventListener('pointerdown', () => { hold = started; });
+addEventListener('pointerup', () => { hold = false; });
+addEventListener('pointercancel', () => { hold = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+function draw(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  const tilt = Math.abs(a) * 180 / Math.PI;
+  if (started && level > 0 && (hold || tilt > 25 + (1 - level) * 55)) {
+    level = Math.max(0, level - dt * 0.2);
+    if (level === 0) { p.textContent = 'Empty! Tap for another'; prost(); }
+  }
+  g.fillStyle = '#2d1e14';
+  g.fillRect(0, 0, W, H);
+  if (level > 0) {
+    const e = Math.abs(Math.sin(a)) * W / 2 + Math.abs(Math.cos(a)) * H / 2;
+    const s = e - level * 2 * e * 0.85, B = W + H;
+    g.save();
+    g.translate(W / 2, H / 2);
+    g.rotate(a);
+    g.fillStyle = '#f5a614';
+    g.fillRect(-B, s, 2 * B, 2 * B);
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    for (const b of bubbles) {
+      b.y -= b.v * dt;
+      if (b.y < 0) { b.y = 1; b.x = Math.random() * 2 - 1; }
+      g.beginPath();
+      g.arc(b.x * H / 2, s + b.y * (e - s), b.r, 0, 7);
+      g.fill();
+    }
+    const f = H * 0.06 * (0.3 + 0.7 * level);
+    g.fillStyle = '#fff9e6';
+    g.fillRect(-B, s - f / 2, 2 * B, f);
+    for (let x = -B, i = 0; x < B; x += f * 0.7, i++) {
+      g.beginPath();
+      g.arc(x, s - f / 2, f * (0.5 + 0.15 * Math.sin(i * 1.7)), 0, 7);
+      g.fill();
+    }
+    g.restore();
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
